@@ -1,3 +1,16 @@
+libpve-storage-perl (9.1.26+s390x1) trixie; urgency=medium
+
+  * s390x port, rebased onto 9.1.26:
+    - iso: also accept AWSTAPE tape images (.aws).
+    - disks: use ID_SERIAL if there is no ID_SERIAL_SHORT.
+    - import: accept s390x DASD images of Hercules (.ckd, .ckd64, .fba) and
+      give the conversion hint for compressed DASD images.
+    - guest import: ovf: read the Proxmox VE configuration section, no SCSI
+      controller for s390x VMs without SCSI disks, import the tape media
+      included in an OVA.
+
+ -- Yvan Janssens <yvanj@cyber.gent>  Wed, 25 Nov 2026 16:07:32 +0000
+
 libpve-storage-perl (9.1.26) trixie; urgency=medium
 
   * iscsi: only scan for newly added LUNs when activating an iSCSI
