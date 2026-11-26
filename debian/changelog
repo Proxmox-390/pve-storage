@@ -1,3 +1,11 @@
+libpve-storage-perl (9.1.26+s390x2) trixie; urgency=medium
+
+  * api: storage: create tape media (blank, or a copy of another medium) in
+    the ISO images content for the tape drives of s390x VMs; 'pvesm
+    create-tape'.
+
+ -- Yvan Janssens <yvanj@cyber.gent>  Thu, 26 Nov 2026 09:25:20 +0000
+
 libpve-storage-perl (9.1.26+s390x1) trixie; urgency=medium
 
   * s390x port, rebased onto 9.1.26:
