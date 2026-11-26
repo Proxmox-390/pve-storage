@@ -25,6 +25,7 @@ my $res = $harness->runtests(
     "plugin_isolation_test.pm",
     "plugin_load_test.pm",
     "plugin_properties_test.pm",
+    "tape_medium_test.pm",
 );
 
 exit -1 if !$res || $res->{failed} || $res->{parse_errors};

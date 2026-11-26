@@ -650,6 +650,8 @@ our $cmddef = {
         },
     ],
     free => ["PVE::API2::Storage::Content", 'delete', ['volume'], { node => $nodename }],
+    'create-tape' =>
+        ["PVE::API2::Storage::Status", 'create_tape', ['storage', 'filename'], { node => $nodename }],
     scan => {
         nfs => [
             "PVE::API2::Storage::Scan",

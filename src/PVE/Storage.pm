@@ -642,6 +642,72 @@ sub get_iso_dir {
     return $plugin->get_subdir($scfg, 'iso');
 }
 
+# AWSTAPE images in the ISO images content: the media of the tape drives of s390x VMs. Writable
+# ones grow as the guest writes, an empty file is a blank (scratch) tape.
+our $TAPE_FILENAME_RE = qr/^${SAFE_CHAR_CLASS_RE}+\.aws$/i;
+
+=head3 create_tape_medium($cfg, $storeid, $filename [, $source])
+
+Create the tape medium C<$filename> (an AWSTAPE image, C<*.aws>) in the ISO images content of the
+storage C<$storeid> on this node: a blank tape (an empty file), or a copy of the tape medium with
+the volume ID C<$source>, e.g. a template tape. Dies if the file exists. Returns the volume ID.
+
+=cut
+
+sub create_tape_medium {
+    my ($cfg, $storeid, $filename, $source) = @_;
+
+    die "invalid tape medium name '$filename', expected '<name>.aws'\n"
+        if $filename !~ $TAPE_FILENAME_RE || $filename =~ m/^\./;
+
+    my $scfg = storage_check_enabled($cfg, $storeid);
+    die "storage '$storeid' does not have the 'iso' content type for tape media\n"
+        if !$scfg->{content}->{iso};
+    die "storage '$storeid' is not a file storage, tape media must be files\n"
+        if !defined($scfg->{path});
+
+    my $source_path;
+    if (defined($source)) {
+        my ($vtype, $name) = parse_volname($cfg, $source);
+        die "'$source' is not a tape medium (an .aws image in the ISO images content)\n"
+            if $vtype ne 'iso' || $name !~ m/\.aws$/i;
+        activate_volumes($cfg, [$source]);
+        $source_path = path($cfg, $source);
+        die "tape medium '$source' does not exist\n" if !-f $source_path;
+    }
+
+    activate_storage($cfg, $storeid);
+    my $dir = get_iso_dir($cfg, $storeid);
+    File::Path::make_path($dir);
+    my $dest = "$dir/$filename";
+    my $volid = "$storeid:iso/$filename";
+
+    if (!defined($source_path)) {
+        sysopen(my $fh, $dest, O_WRONLY | O_CREAT | O_EXCL, 0644)
+            or die "unable to create tape medium '$volid' - $!\n";
+        close($fh) or die "unable to create tape medium '$volid' - $!\n";
+        return $volid;
+    }
+
+    die "tape medium '$volid' already exists\n" if -e $dest;
+    # copy under a name that is not listed as content, then link it in place without replacing
+    # a file created in between
+    my $tmp = "$dir/.$filename.tmp.$$";
+    eval {
+        run_command(
+            ['cp', '--reflink=auto', '--sparse=always', '--', $source_path, $tmp],
+            errmsg => "copying '$source' failed",
+        );
+        chmod(0644, $tmp);
+        link($tmp, $dest) or die "unable to create tape medium '$volid' - $!\n";
+    };
+    my $err = $@;
+    unlink($tmp);
+    die $err if $err;
+
+    return $volid;
+}
+
 sub get_import_dir {
     my ($cfg, $storeid) = @_;
 

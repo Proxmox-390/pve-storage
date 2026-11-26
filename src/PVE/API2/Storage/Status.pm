@@ -317,6 +317,7 @@ __PACKAGE__->register_method({
             { subdir => 'rrd' },
             { subdir => 'rrddata' },
             { subdir => 'status' },
+            { subdir => 'tape' },
             { subdir => 'upload' },
         ];
 
@@ -730,6 +731,81 @@ __PACKAGE__->register_method({
         };
 
         return $rpcenv->fork_worker('imgcopy', undef, $user, $worker);
+    },
+});
+
+__PACKAGE__->register_method({
+    name => 'create_tape',
+    path => '{storage}/tape',
+    method => 'POST',
+    description => "Create a tape medium (AWSTAPE image) for the tape drives of s390x VMs in the"
+        . " ISO images content: a blank tape, or a copy of another tape medium.",
+    permissions => {
+        description => "Requires 'Datastore.AllocateTemplate' on the storage, and read access to"
+            . " the storage of the source medium.",
+        check => ['perm', '/storage/{storage}', ['Datastore.AllocateTemplate']],
+    },
+    protected => 1,
+    proxyto => 'node',
+    parameters => {
+        additionalProperties => 0,
+        properties => {
+            node => get_standard_option('pve-node'),
+            storage => get_standard_option('pve-storage-id', { completion => \&PVE::Storage::complete_storage_enabled }),
+            filename => {
+                description => "The file name of the new tape medium, '<name>.aws'.",
+                type => 'string',
+                maxLength => 255,
+                pattern => '[a-zA-Z0-9\-\.\+\=\_]+\.[aA][wW][sS]',
+            },
+            source => {
+                description => "Create a copy of this tape medium (the volume ID of an AWSTAPE"
+                    . " image in the ISO images content), for example of a template tape. Without"
+                    . " it, the new medium is a blank tape: an empty file, which the guest labels.",
+                type => 'string',
+                format => 'pve-volume-id',
+                optional => 1,
+            },
+        },
+    },
+    returns => {
+        type => 'string',
+        description => "The task ID. The new medium is '<storage>:iso/<filename>'.",
+    },
+    code => sub {
+        my ($param) = @_;
+
+        my $rpcenv = PVE::RPCEnvironment::get();
+        my $user = $rpcenv->get_user();
+        my $cfg = PVE::Storage::config();
+
+        my ($storage, $filename, $source) = $param->@{qw(storage filename source)};
+        raise_param_exc({ filename => "must not start with a dot" }) if $filename =~ m/^\./;
+
+        my $scfg = PVE::Storage::storage_check_enabled($cfg, $storage);
+        die "storage '$storage' does not have the 'iso' content type for tape media\n"
+            if !$scfg->{content}->{iso};
+        die "storage '$storage' is not a file storage, tape media must be files\n"
+            if !defined($scfg->{path});
+
+        if (defined($source)) {
+            PVE::Storage::check_volume_access($rpcenv, $user, $cfg, undef, $source, 'iso');
+        }
+
+        PVE::Storage::activate_storage($cfg, $storage);
+        my $dest = PVE::Storage::get_iso_dir($cfg, $storage) . "/$filename";
+        die "tape medium '$storage:iso/$filename' already exists\n" if -e $dest;
+
+        my $worker = sub {
+            my $volid = PVE::Storage::create_tape_medium($cfg, $storage, $filename, $source);
+            print defined($source)
+                ? "created tape medium '$volid' as a copy of '$source'\n"
+                : "created blank tape medium '$volid'\n";
+        };
+
+        # must not pass : or the like as worker ID
+        my $worker_id = PVE::Tools::encode_text($filename);
+        return $rpcenv->fork_worker('tapecreate', $worker_id, $user, $worker);
     },
 });
 
